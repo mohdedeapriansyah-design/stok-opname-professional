@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
+  const LIMITS={template:30*1024*1024,soEach:20*1024*1024,soTotal:100*1024*1024,maxFiles:80};
   const state = { templateFile:null, soFiles:[], resultBytes:null, missingRows:[], lastResult:null, worker:null, busy:false };
 
   const aliases = {
@@ -64,6 +65,9 @@
     const data=await file.arrayBuffer();
     return XLSX.read(data,{type:"array",cellFormula:true,cellStyles:true,cellNF:true});
   }
+
+  function validExt(name){return /\.(xlsx|xls|csv)$/i.test(name||"");}
+  function validateFile(file,max){if(!file||!validExt(file.name))throw Error("Format file tidak didukung. Gunakan XLSX, XLS, atau CSV.");if(file.size>max)throw Error(`File ${file.name} terlalu besar. Batas ${Math.round(max/1024/1024)} MB.`);}
 
   function showToast(msg){ const e=$("toast"); e.textContent=msg; e.classList.add("show"); clearTimeout(showToast.t); showToast.t=setTimeout(()=>e.classList.remove("show"),3200); }
   function setStatus(text,type="neutral") { $("statusText").textContent=text; $("engineState").className="status-pill "+type; $("engineState").textContent=type==="success"?"Selesai":type==="error"?"Error":"Proses"; }
@@ -263,8 +267,8 @@
   function reset(){ state.templateFile=null;state.soFiles=[];state.resultBytes=null;state.missingBytes=null;state.missingRows=[];state.lastResult=null;state.busy=false; $("templateInput").value="";$("soInput").value="";$("templateInfo").textContent="Belum ada template";$("soInfo").textContent="Belum ada file SO";$("downloadBtn").disabled=true;$("downloadMissingBtn").disabled=true;["totalSo","matched","notFound","qtyWritten"].forEach(id=>$(id).textContent="0");$("resultState").textContent="Belum diproses";$("resultState").className="status-pill neutral";progress(0);setStatus("Upload template dan file SO untuk memulai."); }
 
   function init(){
-    $("templateInput").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;try{state.templateFile=f;state.resultBytes=null;state.missingBytes=null;$("templateInfo").textContent=`✓ ${f.name} · ${(f.size/1024).toFixed(1)} KB`;setStatus("Template siap. Akan diproses di background.");}catch(err){showToast("Gagal membaca template: "+err.message);}});
-    $("soInput").addEventListener("change",e=>{state.soFiles=[...e.target.files];$("soInfo").textContent=state.soFiles.length?`✓ ${state.soFiles.length} file dipilih`:`Belum ada file SO`;});
+    $("templateInput").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;try{validateFile(f,LIMITS.template);if(!/\.xlsx$/i.test(f.name))throw Error("Template utama wajib XLSX agar struktur, formula, format, dan sheet tetap terjaga.");state.templateFile=f;state.resultBytes=null;state.missingBytes=null;$("templateInfo").textContent=`✓ ${f.name} · ${(f.size/1024/1024).toFixed(2)} MB`;setStatus("Template terkunci sebagai sumber baca saja. Tidak ada perubahan saat upload.");}catch(err){e.target.value="";state.templateFile=null;showToast("Template ditolak: "+err.message);setStatus(err.message,"error");}});
+    $("soInput").addEventListener("change",e=>{try{const picked=[...e.target.files];if(picked.length>LIMITS.maxFiles)throw Error(`Maksimal ${LIMITS.maxFiles} file SO sekali proses.`);let total=0;picked.forEach(f=>{validateFile(f,LIMITS.soEach);total+=f.size;});if(total>LIMITS.soTotal)throw Error(`Total file SO terlalu besar. Batas ${Math.round(LIMITS.soTotal/1024/1024)} MB.`);state.soFiles=picked;$("soInfo").textContent=state.soFiles.length?`✓ ${state.soFiles.length} file · ${(total/1024/1024).toFixed(2)} MB`:`Belum ada file SO`;}catch(err){e.target.value="";state.soFiles=[];showToast("File SO ditolak: "+err.message);setStatus(err.message,"error");}});
     $("processBtn").addEventListener("click",async()=>{try{await processReconcile();}catch(err){console.error(err);setStatus(err.message,"error");showToast(err.message);}});
     $("downloadBtn").addEventListener("click",downloadResult); $("downloadMissingBtn").addEventListener("click",downloadMissing); $("clearBtn").addEventListener("click",reset);
     $("calcOverstock").addEventListener("click",()=>{const a=Number($("ovMonth1").value||0),b=Number($("ovMonth2").value||0),f=Number($("ovFactor").value||1.5),t=Number($("ovTarget").value||0),v=(a+b)*f,sel=v>t;$("ovResult").innerHTML=`<strong>${$("ovBrand").value||"Brand"}</strong><br>(Bulan 1 + Bulan 2) × ${f.toFixed(1)} = <b>${v.toLocaleString("id-ID")}</b><br>Target sekarang: <b>${t.toLocaleString("id-ID")}</b><br><span class="${sel?'danger':'good'}">${sel?'TERINDIKASI OVERSTOK':'Tidak melebihi target'}</span>`;});

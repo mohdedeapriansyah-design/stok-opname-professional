@@ -29,7 +29,7 @@ function trimWorksheetRange(ws) {
 /* Reconcile Stock Pro V10.4
    Template Komper is READ-ONLY. No cell is written back to it.
    Heavy XLSX work runs in this worker to avoid Android UI freezes. */
-importScripts("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+importScripts("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js","https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
 
 const aliases = {
   odoo:["productodooCode","productOdooCode","odooCode","odooProductCode","kodeOdoo","kodeOdooProduk"],
@@ -59,6 +59,12 @@ function findHeader(rows,type,preferredRow=null){
   for(let r=0;r<max;r++) for(let c=0;c<(rows[r]||[]).length;c++) if(wanted.has(norm(rows[r][c]))) return {rowIndex:r,colIndex:c};
   return null;
 }
+function findExact(rows,names,preferredRow=null){
+  const wanted=new Set(names.map(norm));
+  const scan=preferredRow!==null?[preferredRow]:Array.from({length:Math.min(rows.length,40)},(_,i)=>i);
+  for(const r of scan){const row=rows[r]||[];for(let c=0;c<row.length;c++)if(wanted.has(norm(row[c])))return {rowIndex:r,colIndex:c};}
+  return null;
+}
 function actualRange(ws){
   const ref=ws["!ref"]||"A1:A1",base=XLSX.utils.decode_range(ref);
   let maxR=base.e.r,maxC=base.e.c;
@@ -76,10 +82,12 @@ function indexTemplate(wb){
   for(const sheetName of wb.SheetNames){
     const ws=wb.Sheets[sheetName],rows=rowsFromSheet(ws);
     if(!rows.length) continue;
-    const item=findHeader(rows,"item"),odoo=findHeader(rows,"odoo"),sap=findHeader(rows,"sap"),name=findHeader(rows,"name"),target=findHeader(rows,"target");
+    const item=findHeader(rows,"item"),odoo=findHeader(rows,"odoo"),sap=findHeader(rows,"sap"),name=findHeader(rows,"name");
+    const hasil=findExact(rows,["HASIL SO","HASIL_STOK_OPNAME","HASILSO"]);
     const code=item||odoo||sap; if(!code) continue;
+    if(!hasil || hasil.rowIndex!==code.rowIndex) continue;
     const headerRow=code.rowIndex;
-    const entry={sheetName,rows,headerRow,itemCol:item?.colIndex??-1,odooCol:odoo?.colIndex??-1,sapCol:sap?.colIndex??-1,nameCol:name?.colIndex??-1,targetCol:target?.rowIndex===headerRow?target.colIndex:-1,map:new Map()};
+    const entry={sheetName,rows,headerRow,itemCol:item?.colIndex??-1,odooCol:odoo?.colIndex??-1,sapCol:sap?.colIndex??-1,nameCol:name?.colIndex??-1,targetCol:hasil.colIndex,map:new Map()};
     for(let r=headerRow+1;r<rows.length;r++){
       const row=rows[r]||[];
       if(entry.odooCol>=0){const k=numericKey(row[entry.odooCol]);if(k&&!entry.map.has("odoo:"+k))entry.map.set("odoo:"+k,r);}
@@ -127,18 +135,43 @@ function parseSO(wb){
   }
   return out;
 }
-function makeResultWorkbook(rows){
-  const headers=["Sheet","Kode Item","Nama Produk","Odoo","SAP","Qty SO","Status"];
-  const data=[headers,...rows.map(x=>[
-    x.sheet,x.item,x.name,x.odoo,x.sap,x.qty,x.status
-  ])];
-  const ws=XLSX.utils.aoa_to_sheet(data);
-  ws["!cols"]=[{wch:18},{wch:18},{wch:18},{wch:18},{wch:32},{wch:14},{wch:14},{wch:14},{wch:16}];
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,ws,"Hasil Reconcile");
-  const summary=[["Metric","Value"],["Total baris SO",rows.reduce((a,x)=>a+(x.sourceMatched?1:0),0)],["SKU cocok",rows.length],["Qty SO",rows.reduce((a,x)=>a+(Number(x.qty)||0),0)]];
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),"Ringkasan");
-  return XLSX.write(wb,{bookType:"xlsx",type:"array",compression:true});
+function xmlEscape(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
+function xmlUnescape(s){return String(s??"").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");}
+function cellRef(col,row){return XLSX.utils.encode_cell({c:col,r:row});}
+async function patchTemplateXlsx(templateBuffer,indexes,totals){
+  const zip=await JSZip.loadAsync(templateBuffer);
+  const wbXml=await zip.file("xl/workbook.xml").async("string");
+  const relXml=await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  const rels={};
+  for(const m of relXml.matchAll(/<Relationship\b([^>]+?)\/>/g)){const a=m[1],id=(a.match(/Id="([^"]+)"/)||[])[1],target=(a.match(/Target="([^"]+)"/)||[])[1];if(id&&target)rels[id]=target;}
+  const sheetPath={};
+  for(const m of wbXml.matchAll(/<sheet\b([^>]+)>/g)){const a=m[1],name=xmlUnescape((a.match(/name="([^"]*)"/)||[])[1]||""),rid=(a.match(/r:id="([^"]*)"/)||[])[1];if(name&&rid){let t=rels[rid];if(t){t=t.replace(/^\//,"");if(!t.startsWith("xl/"))t="xl/"+t;sheetPath[name]=t;}}}
+  const bySheet=new Map();
+  for(const t of totals.values()){if(!bySheet.has(t.idx.sheetName))bySheet.set(t.idx.sheetName,[]);bySheet.get(t.idx.sheetName).push(t);}
+  for(const [sheetName,items] of bySheet){
+    const path=sheetPath[sheetName]; if(!path||!zip.file(path)) throw Error(`Sheet template tidak dapat dipetakan: ${sheetName}`);
+    let xml=await zip.file(path).async("string");
+    for(const t of items){
+      const ref=cellRef(t.idx.targetCol,t.row);
+      const rowNum=t.row+1;
+      const rowRe=new RegExp(`(<row\\b[^>]*\\br="${rowNum}"[^>]*>)([\\s\\S]*?)(</row>)`);
+      const rm=xml.match(rowRe); if(!rm) throw Error(`Baris ${rowNum} tidak ditemukan pada sheet ${sheetName}.`);
+      let body=rm[2];
+      const cellRe=new RegExp(`<c\\b([^>]*\\br="${ref}"[^>]*)>([\\s\\S]*?)</c>`);
+      const selfRe=new RegExp(`<c\\b([^>]*\\br="${ref}"[^>]*)\\/>`);
+      const val=Number(t.qty);
+      const replacement=(attrs,inner)=>{let clean=attrs.replace(/\\s+t="[^"]*"/g,"");clean=clean.replace(/\\s+\\bformula[^=]*="[^"]*"/g,"");return `<c${clean}><v>${Number.isFinite(val)?val:0}</v></c>`;};
+      if(cellRe.test(body)) body=body.replace(cellRe,(m,a)=>replacement(a,m));
+      else if(selfRe.test(body)) body=body.replace(selfRe,(m,a)=>replacement(a,""));
+      else {
+        // HASIL SO cells normally already exist. If absent, create a numeric cell without touching other cells.
+        body += `<c r="${ref}"><v>${Number.isFinite(val)?val:0}</v></c>`;
+      }
+      xml=xml.replace(rowRe,`$1${body}$3`);
+    }
+    zip.file(path,xml);
+  }
+  return await zip.generateAsync({type:"arraybuffer",compression:"DEFLATE",compressionOptions:{level:6}});
 }
 function buildMissingBytes(rows){
   if(!rows.length)return null;
@@ -196,11 +229,11 @@ onmessage=async e=>{
     }
     resultRows.sort((a,b)=>String(a.sheet).localeCompare(String(b.sheet))||String(a.item||a.sap||a.odoo).localeCompare(String(b.item||b.sap||b.odoo)));
 
-    postProgress(82,"Membuat file hasil terpisah...");
-    const resultBytes=makeResultWorkbook(resultRows);
+    postProgress(82,"Mengunci hasil ke salinan template tanpa mengubah struktur...");
+    const resultBytes=await patchTemplateXlsx(e.data.templateBuffer,indexes,totals);
     const missingBytes=buildMissingBytes(missing);
     const summary={total:allSO.length,matched:allSO.length-missing.length,missing:missing.length,qtyWritten:resultRows.reduce((a,x)=>a+(Number(x.qty)||0),0),matchedCells:resultRows.length,sheets:indexes.length};
-    postProgress(100,"Selesai · Template Komper tidak diubah.");
+    postProgress(100,"Selesai · Template asli tidak diubah; output adalah salinan dengan hanya HASIL SO yang diisi.");
     const transfers=[resultBytes.buffer]; if(missingBytes) transfers.push(missingBytes.buffer);
     postMessage({type:"done",resultBytes,missingBytes,missingRows:missing,resultRows,summary},transfers);
   }catch(err){postMessage({type:"error",message:err?.message||String(err)});}
