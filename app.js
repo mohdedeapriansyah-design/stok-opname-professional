@@ -67,7 +67,14 @@
   }
 
   function validExt(name){return /\.(xlsx|xls|csv)$/i.test(name||"");}
-  function validateFile(file,max){if(!file||!validExt(file.name))throw Error("Format file tidak didukung. Gunakan XLSX, XLS, atau CSV.");if(file.size>max)throw Error(`File ${file.name} terlalu besar. Batas ${Math.round(max/1024/1024)} MB.`);}
+  function validateFile(file,max){
+    if(!file) throw Error("File tidak dipilih.");
+    if(file.size>max) throw Error(`File ${file.name} terlalu besar. Batas ${Math.round(max/1024/1024)} MB.`);
+  }
+  function validateTemplate(file){
+    if(!/\.xlsx$/i.test(file?.name||"")) throw Error("Template Komper wajib XLSX agar sheet, formula, style, merge, dan struktur asli dapat dipertahankan.");
+    validateFile(file,LIMITS.template);
+  }
 
   function showToast(msg){ const e=$("toast"); e.textContent=msg; e.classList.add("show"); clearTimeout(showToast.t); showToast.t=setTimeout(()=>e.classList.remove("show"),3200); }
   function setStatus(text,type="neutral") { $("statusText").textContent=text; $("engineState").className="status-pill "+type; $("engineState").textContent=type==="success"?"Selesai":type==="error"?"Error":"Proses"; }
@@ -264,10 +271,10 @@
   function saveHistory(result){ const h=JSON.parse(localStorage.getItem("rsp_v10_history")||"[]"); h.unshift({date:new Date().toLocaleString("id-ID"),...result}); localStorage.setItem("rsp_v10_history",JSON.stringify(h.slice(0,20))); renderHistory(); }
   function renderHistory(){ const h=JSON.parse(localStorage.getItem("rsp_v10_history")||"[]"); $("historyList").innerHTML=h.map(x=>`<div class="history-item"><strong>${x.date}</strong><br><span class="muted">${x.total} SO · ${x.matched} cocok · ${x.missing} tidak ditemukan · ${x.matchedCells||0} item terisi · Qty ${x.qtyWritten}</span></div>`).join("")||'<div class="empty-history">Belum ada riwayat.</div>'; }
 
-  function reset(){ state.templateFile=null;state.soFiles=[];state.resultBytes=null;state.missingBytes=null;state.missingRows=[];state.lastResult=null;state.busy=false; $("templateInput").value="";$("soInput").value="";$("templateInfo").textContent="Belum ada template";$("soInfo").textContent="Belum ada file SO";$("downloadBtn").disabled=true;$("downloadMissingBtn").disabled=true;["totalSo","matched","notFound","qtyWritten"].forEach(id=>$(id).textContent="0");$("resultState").textContent="Belum diproses";$("resultState").className="status-pill neutral";progress(0);setStatus("Upload template dan file SO untuk memulai."); }
+  function reset(){ if(state.worker){ try{state.worker.terminate();}catch(e){} state.worker=null; } state.templateFile=null;state.soFiles=[];state.resultBytes=null;state.missingBytes=null;state.missingRows=[];state.lastResult=null;state.busy=false; $("templateInput").value="";$("soInput").value="";$("templateInfo").textContent="Belum ada template";$("soInfo").textContent="Belum ada file SO";$("downloadBtn").disabled=true;$("downloadMissingBtn").disabled=true;["totalSo","matched","notFound","qtyWritten"].forEach(id=>$(id).textContent="0");$("resultState").textContent="Belum diproses";$("resultState").className="status-pill neutral";progress(0);setStatus("Upload template dan file SO untuk memulai."); }
 
   function init(){
-    $("templateInput").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;try{validateFile(f,LIMITS.template);if(!/\.xlsx$/i.test(f.name))throw Error("Template utama wajib XLSX agar struktur, formula, format, dan sheet tetap terjaga.");state.templateFile=f;state.resultBytes=null;state.missingBytes=null;$("templateInfo").textContent=`✓ ${f.name} · ${(f.size/1024/1024).toFixed(2)} MB`;setStatus("Template terkunci sebagai sumber baca saja. Tidak ada perubahan saat upload.");}catch(err){e.target.value="";state.templateFile=null;showToast("Template ditolak: "+err.message);setStatus(err.message,"error");}});
+    $("templateInput").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;try{validateTemplate(f);state.templateFile=f;state.resultBytes=null;state.missingBytes=null;$("templateInfo").textContent=`✓ ${f.name} · ${(f.size/1024/1024).toFixed(2)} MB`;setStatus("Template terkunci sebagai sumber baca saja. Tidak ada perubahan saat upload.");}catch(err){e.target.value="";state.templateFile=null;showToast("Template ditolak: "+err.message);setStatus(err.message,"error");}});
     $("soInput").addEventListener("change",e=>{try{const picked=[...e.target.files];if(picked.length>LIMITS.maxFiles)throw Error(`Maksimal ${LIMITS.maxFiles} file SO sekali proses.`);let total=0;picked.forEach(f=>{validateFile(f,LIMITS.soEach);total+=f.size;});if(total>LIMITS.soTotal)throw Error(`Total file SO terlalu besar. Batas ${Math.round(LIMITS.soTotal/1024/1024)} MB.`);state.soFiles=picked;$("soInfo").textContent=state.soFiles.length?`✓ ${state.soFiles.length} file · ${(total/1024/1024).toFixed(2)} MB`:`Belum ada file SO`;}catch(err){e.target.value="";state.soFiles=[];showToast("File SO ditolak: "+err.message);setStatus(err.message,"error");}});
     $("processBtn").addEventListener("click",async()=>{try{await processReconcile();}catch(err){console.error(err);setStatus(err.message,"error");showToast(err.message);}});
     $("downloadBtn").addEventListener("click",downloadResult); $("downloadMissingBtn").addEventListener("click",downloadMissing); $("clearBtn").addEventListener("click",reset);

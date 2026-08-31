@@ -171,7 +171,7 @@ async function patchTemplateXlsx(templateBuffer,indexes,totals){
     }
     zip.file(path,xml);
   }
-  return await zip.generateAsync({type:"arraybuffer",compression:"DEFLATE",compressionOptions:{level:6}});
+  return await zip.generateAsync({type:"uint8array",compression:"DEFLATE",compressionOptions:{level:6}});
 }
 function buildMissingBytes(rows){
   if(!rows.length)return null;
@@ -234,7 +234,16 @@ onmessage=async e=>{
     const missingBytes=buildMissingBytes(missing);
     const summary={total:allSO.length,matched:allSO.length-missing.length,missing:missing.length,qtyWritten:resultRows.reduce((a,x)=>a+(Number(x.qty)||0),0),matchedCells:resultRows.length,sheets:indexes.length};
     postProgress(100,"Selesai · Template asli tidak diubah; output adalah salinan dengan hanya HASIL SO yang diisi.");
-    const transfers=[resultBytes.buffer]; if(missingBytes) transfers.push(missingBytes.buffer);
+    // IMPORTANT: resultBytes is a Uint8Array. Transfer its underlying ArrayBuffer.
+    // The previous build returned an ArrayBuffer and then incorrectly used .buffer
+    // in the transfer list, which caused Android/Chrome:
+    // "Failed to execute postMessage ... Failed to convert value to object."
+    const transfers=[resultBytes.buffer];
+    if(missingBytes){
+      const mb = missingBytes instanceof Uint8Array ? missingBytes : new Uint8Array(missingBytes);
+      if(mb.byteOffset===0 && mb.byteLength===mb.buffer.byteLength) transfers.push(mb.buffer);
+      else transfers.push(mb.slice().buffer);
+    }
     postMessage({type:"done",resultBytes,missingBytes,missingRows:missing,resultRows,summary},transfers);
   }catch(err){postMessage({type:"error",message:err?.message||String(err)});}
 };
