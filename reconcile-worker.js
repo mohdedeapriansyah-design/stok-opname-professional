@@ -1,12 +1,12 @@
 
-// V10.5: trim worksheet ranges to the last meaningful cell.
+// V11.2: trim worksheet ranges to the last meaningful cell.
 // This avoids iterating Excel's accidental 1,048,576-row !ref on mobile.
 function trimWorksheetRange(ws) {
   if (!ws || !ws["!ref"] || typeof XLSX === "undefined") return ws;
   const range = XLSX.utils.decode_range(ws["!ref"]);
   let lastR = range.s.r - 1, lastC = range.s.c - 1;
 
-  // V10.6: inspect only cells that actually exist in the worksheet object.
+  // V11.2: inspect only cells that actually exist in the worksheet object.
   // This avoids a million-row x column nested scan on Android.
   for (const key of Object.keys(ws)) {
     if (key[0] === "!") continue;
@@ -26,7 +26,7 @@ function trimWorksheetRange(ws) {
   return ws;
 }
 
-/* Reconcile Stock Pro V10.4
+/* Reconcile Stock Pro V11.2
    Template Komper is READ-ONLY. No cell is written back to it.
    Heavy XLSX work runs in this worker to avoid Android UI freezes. */
 importScripts("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js","https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
@@ -140,39 +140,79 @@ function xmlUnescape(s){return String(s??"").replace(/&quot;/g,'"').replace(/&ap
 function cellRef(col,row){return XLSX.utils.encode_cell({c:col,r:row});}
 async function patchTemplateXlsx(templateBuffer,indexes,totals){
   const zip=await JSZip.loadAsync(templateBuffer);
-  const wbXml=await zip.file("xl/workbook.xml").async("string");
-  const relXml=await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  const wbFile=zip.file("xl/workbook.xml"), relFile=zip.file("xl/_rels/workbook.xml.rels");
+  if(!wbFile||!relFile) throw Error("Struktur XLSX tidak lengkap: workbook.xml/relationships tidak ditemukan.");
+  const wbXml=await wbFile.async("string");
+  const relXml=await relFile.async("string");
   const rels={};
-  for(const m of relXml.matchAll(/<Relationship\b([^>]+?)\/>/g)){const a=m[1],id=(a.match(/Id="([^"]+)"/)||[])[1],target=(a.match(/Target="([^"]+)"/)||[])[1];if(id&&target)rels[id]=target;}
+  for(const m of relXml.matchAll(/<Relationship\b([^>]+?)\/?>(?:<\/Relationship>)?/g)){
+    const a=m[1],id=(a.match(/\bId="([^"]+)"/)||[])[1],target=(a.match(/\bTarget="([^"]+)"/)||[])[1];
+    if(id&&target) rels[id]=target;
+  }
   const sheetPath={};
-  for(const m of wbXml.matchAll(/<sheet\b([^>]+)>/g)){const a=m[1],name=xmlUnescape((a.match(/name="([^"]*)"/)||[])[1]||""),rid=(a.match(/r:id="([^"]*)"/)||[])[1];if(name&&rid){let t=rels[rid];if(t){t=t.replace(/^\//,"");if(!t.startsWith("xl/"))t="xl/"+t;sheetPath[name]=t;}}}
+  for(const m of wbXml.matchAll(/<sheet\b([^>]+)>/g)){
+    const a=m[1],name=xmlUnescape((a.match(/\bname="([^"]*)"/)||[])[1]||""),rid=(a.match(/\br:id="([^"]*)"/)||[])[1];
+    if(name&&rid&&rels[rid]){
+      let t=rels[rid].replace(/^\//,"");
+      if(t.startsWith("../")) t="xl/"+t.replace(/^\.\.\//,"");
+      else if(!t.startsWith("xl/")) t="xl/"+t;
+      sheetPath[name]=t;
+    }
+  }
+
   const bySheet=new Map();
-  for(const t of totals.values()){if(!bySheet.has(t.idx.sheetName))bySheet.set(t.idx.sheetName,[]);bySheet.get(t.idx.sheetName).push(t);}
+  for(const t of totals.values()){
+    if(!bySheet.has(t.idx.sheetName)) bySheet.set(t.idx.sheetName,[]);
+    bySheet.get(t.idx.sheetName).push(t);
+  }
+  let patched=0;
   for(const [sheetName,items] of bySheet){
-    const path=sheetPath[sheetName]; if(!path||!zip.file(path)) throw Error(`Sheet template tidak dapat dipetakan: ${sheetName}`);
+    const path=sheetPath[sheetName];
+    if(!path||!zip.file(path)) throw Error(`Sheet template tidak dapat dipetakan: ${sheetName}`);
     let xml=await zip.file(path).async("string");
+
+    // Patch only the existing HASIL SO cell. Never rebuild the worksheet.
     for(const t of items){
-      const ref=cellRef(t.idx.targetCol,t.row);
-      const rowNum=t.row+1;
-      const rowRe=new RegExp(`(<row\\b[^>]*\\br="${rowNum}"[^>]*>)([\\s\\S]*?)(</row>)`);
-      const rm=xml.match(rowRe); if(!rm) throw Error(`Baris ${rowNum} tidak ditemukan pada sheet ${sheetName}.`);
+      const ref=cellRef(t.idx.targetCol,t.row), rowNum=t.row+1;
+      const rowRe=new RegExp(`(<row\\b[^>]*\\br=["']${rowNum}["'][^>]*>)([\\s\\S]*?)(</row>)`);
+      const rm=xml.match(rowRe);
+      if(!rm) throw Error(`Baris ${rowNum} tidak ditemukan pada sheet ${sheetName}.`);
       let body=rm[2];
-      const cellRe=new RegExp(`<c\\b([^>]*\\br="${ref}"[^>]*)>([\\s\\S]*?)</c>`);
-      const selfRe=new RegExp(`<c\\b([^>]*\\br="${ref}"[^>]*)\\/>`);
+
+      // Attribute order can vary in XLSX XML, so match the cell by its r= address anywhere in the tag.
+      const cellRe=new RegExp(`<c\\b([^>]*\\br=["']${ref}["'][^>]*)>([\\s\\S]*?)</c>`);
+      const selfRe=new RegExp(`<c\\b([^>]*\\br=["']${ref}["'][^>]*)\\s*/>`);
       const val=Number(t.qty);
-      const replacement=(attrs,inner)=>{let clean=attrs.replace(/\\s+t="[^"]*"/g,"");clean=clean.replace(/\\s+\\bformula[^=]*="[^"]*"/g,"");return `<c${clean}><v>${Number.isFinite(val)?val:0}</v></c>`;};
-      if(cellRe.test(body)) body=body.replace(cellRe,(m,a)=>replacement(a,m));
-      else if(selfRe.test(body)) body=body.replace(selfRe,(m,a)=>replacement(a,""));
-      else {
-        // HASIL SO cells normally already exist. If absent, create a numeric cell without touching other cells.
-        body += `<c r="${ref}"><v>${Number.isFinite(val)?val:0}</v></c>`;
+      if(!Number.isFinite(val)) throw Error(`Qty tidak valid untuk ${sheetName}!${ref}`);
+
+      const replacement=(attrs)=>{
+        // Keep style and other harmless attributes, but force a numeric value and remove formula/string typing.
+        let clean=attrs
+          .replace(/\s+t=["'][^"']*["']/gi,"")
+          .replace(/\s+xmlns:[^=]+=["'][^"']*["']/gi,"");
+        return `<c${clean} t="n"><v>${val}</v></c>`;
+      };
+
+      if(cellRe.test(body)){
+        body=body.replace(cellRe,(m,a)=>replacement(a));
+        patched++;
+      }else if(selfRe.test(body)){
+        body=body.replace(selfRe,(m,a)=>replacement(a));
+        patched++;
+      }else{
+        // A blank but formatted cell may be omitted from sheet XML. Insert a minimal numeric cell.
+        // This is the only new cell created, and it is specifically HASIL SO.
+        body += `<c r="${ref}" t="n"><v>${val}</v></c>`;
+        patched++;
       }
       xml=xml.replace(rowRe,`$1${body}$3`);
     }
     zip.file(path,xml);
   }
+  if(!patched) throw Error("Tidak ada sel HASIL SO yang berhasil diisi. File hasil dibatalkan agar template tidak rusak.");
   return await zip.generateAsync({type:"uint8array",compression:"DEFLATE",compressionOptions:{level:6}});
 }
+
 function buildMissingBytes(rows){
   if(!rows.length)return null;
   const data=[["Odoo","SAP","Kode Item","Product Name","Qty SO","Source"],...rows.map(x=>[x.odoo,x.sap,x.item,x.name,x.qty,x.source])];
@@ -232,8 +272,8 @@ onmessage=async e=>{
     postProgress(82,"Mengunci hasil ke salinan template tanpa mengubah struktur...");
     const resultBytes=await patchTemplateXlsx(e.data.templateBuffer,indexes,totals);
     const missingBytes=buildMissingBytes(missing);
-    const summary={total:allSO.length,matched:allSO.length-missing.length,missing:missing.length,qtyWritten:resultRows.reduce((a,x)=>a+(Number(x.qty)||0),0),matchedCells:resultRows.length,sheets:indexes.length};
-    postProgress(100,"Selesai · Template asli tidak diubah; output adalah salinan dengan hanya HASIL SO yang diisi.");
+    const summary={total:allSO.length,matched:allSO.length-missing.length,missing:missing.length,qtyWritten:resultRows.reduce((a,x)=>a+(Number(x.qty)||0),0),matchedCells:resultRows.length,sheets:indexes.length,templateCellsPatched:totals.size};
+    postProgress(100,`Selesai · ${totals.size.toLocaleString("id-ID")} sel HASIL SO diisi; template asli tidak diubah.`);
     // IMPORTANT: resultBytes is a Uint8Array. Transfer its underlying ArrayBuffer.
     // The previous build returned an ArrayBuffer and then incorrectly used .buffer
     // in the transfer list, which caused Android/Chrome:
