@@ -2,148 +2,290 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Reconcile Stock Pro V11.2</title>
-  <meta name="theme-color" content="#0b63ce">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14284b">
+  <meta name="description" content="KOMPER AUTO — Automated Stock Reconciliation System. Otomatisasi Stock Opname & Komper Virtual dari file Excel, diproses lokal di browser.">
+  <title>KOMPER AUTO — Automated Stock Reconciliation</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314284b'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='%23fff' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <button id="menuBtn" class="icon-btn" aria-label="Buka menu">☰</button>
+<div class="app" id="app">
+
+  <!-- ============================ SIDEBAR ============================ -->
+  <aside class="sidebar" id="sidebar" aria-label="Menu utama">
     <div class="brand">
-      <div class="brand-title">📊 Reconcile Stock Pro</div>
-      <div class="brand-sub">Stock Opname &amp; Stock Analysis</div>
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7"/><path d="M9 16.5l4.5 4.5L23 11.5"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">KOMPER AUTO</div>
+        <div class="brand-sub">Stock Reconciliation</div>
+      </div>
     </div>
-  </header>
-
-  <div id="drawerBackdrop" class="backdrop hidden"></div>
-  <aside id="drawer" class="drawer">
-    <div class="drawer-head">
-      <strong>Menu Aplikasi</strong>
-      <button id="closeMenu" class="icon-btn">×</button>
+    <nav class="nav">
+      <a href="#dashboard" data-page="dashboard"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span>Dashboard</span></a>
+      <a href="#upload" data-page="upload"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Upload File</span><em class="nav-badge" id="navUploadBadge" hidden></em></a>
+      <a href="#process" data-page="process"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg><span>Proses Komper</span></a>
+      <a href="#results" data-page="results"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h16M4 20h10"/></svg><span>Hasil Pencocokan</span></a>
+      <a href="#issues" data-page="issues"><svg viewBox="0 0 24 24"><path d="M12 3l9.5 17h-19zM12 10v4M12 17.5v.5"/></svg><span>Analisa Masalah</span><em class="nav-badge warn" id="navIssueBadge" hidden></em></a>
+      <a href="#history" data-page="history"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 3v4h4"/></svg><span>Riwayat Proses</span></a>
+      <a href="#settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Pengaturan</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="privacy"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg><span>File diproses lokal di perangkat ini. Tidak ada data stok yang dikirim ke server.</span></div>
+      <div class="engine" id="engineInfo">Mesin: memuat…</div>
     </div>
-    <button class="nav-item active" data-section="reconcile">↻ Reconcile Otomatis</button>
-    <button class="nav-item" data-section="overstock">▥ Analisa Overstok</button>
-    <button class="nav-item" data-section="history">◷ Riwayat Proses</button>
-    
   </aside>
+  <div class="scrim" id="scrim" hidden></div>
 
-  <main class="container">
-    <section id="section-reconcile" class="section">
-      <div class="hero">
-        <div>
-          <div class="eyebrow">RECONCILE AUTOMATION</div>
-          <h1>Rekonsiliasi Stock Opname</h1>
-          <p>Upload template dan file SO untuk diproses otomatis.</p>
-        </div>
-        <div class="hero-badge">V11.2 SECURE</div>
+  <!-- ============================ MAIN ============================ -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Buka menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="topbar-title">
+        <h1 id="pageTitle">Dashboard</h1>
+        <p id="pageSub">Ringkasan hasil komper terakhir</p>
       </div>
-
-      <div class="step-grid">
-        <article class="upload-card">
-          <div class="step-num">01</div>
-          <h2>Template Komper</h2>
-          <p class="muted">File master yang menjadi dasar hasil akhir.</p>
-          <label class="dropzone" for="templateInput">
-            <span class="drop-icon">📄</span>
-            <strong>Pilih file template</strong>
-            <small>XLSX saja · struktur tetap</small>
-          </label>
-          <input id="templateInput" type="file" accept=".xlsx" hidden>
-          <div id="templateInfo" class="file-info empty">Belum ada template</div>
-          <div class="security-note">🔒 File diproses lokal di perangkat. Template asli tidak ditulis saat upload.</div>
-        </article>
-
-        <article class="upload-card">
-          <div class="step-num">02</div>
-          <h2>File Hasil SO</h2>
-          <p class="muted">Bisa memilih banyak file dari berbagai brand.</p>
-          <label class="dropzone" for="soInput">
-            <span class="drop-icon">📚</span>
-            <strong>Pilih banyak file SO</strong>
-            <small>XLSX / XLS / CSV</small>
-          </label>
-          <input id="soInput" type="file" accept=".xlsx,.xls,.csv" multiple hidden>
-          <div id="soInfo" class="file-info empty">Belum ada file SO</div>
-          <div class="security-note">📱 Pilih banyak file sekaligus. Ukuran file dibatasi untuk menjaga stabilitas mobile.</div>
-        </article>
+      <div class="topbar-actions">
+        <button class="btn btn-primary btn-sm" id="topDownload" hidden><svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Unduh Excel</span></button>
       </div>
+    </header>
 
-      <article class="process-card">
-        <div class="card-head">
-          <div>
-            <div class="eyebrow">03 · ENGINE</div>
-            <h2>Proses Rekonsiliasi</h2>
+    <!-- ---------------------------- DASHBOARD ---------------------------- -->
+    <section class="page" id="page-dashboard">
+      <div class="empty" id="dashEmpty">
+        <div class="empty-icon"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/></svg></div>
+        <h2>Belum ada proses komper</h2>
+        <p>Unggah template komper dan file hasil Stock Opname. Aplikasi akan mencocokkan kode Odoo → SAP → nama, mengisi HASIL SO &amp; NOMINAL SO, lalu membuat laporan audit.</p>
+        <ol class="steps">
+          <li><b>1</b><span>Upload template &amp; file SO</span></li>
+          <li><b>2</b><span>Proses komper</span></li>
+          <li><b>3</b><span>Periksa &amp; unduh Excel</span></li>
+        </ol>
+        <a class="btn btn-primary" href="#upload">Mulai upload file</a>
+      </div>
+      <div id="dashContent" hidden>
+        <div class="run-meta" id="dashMeta"></div>
+        <div class="kpis" id="kpis"></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Distribusi status SKU template</h3></div>
+            <div class="statusbar" id="statusBar"></div>
+            <div class="legend" id="statusLegend"></div>
           </div>
-          <span id="engineState" class="status-pill neutral">Siap</span>
-        </div>
-        <div class="progress"><div id="progressBar"></div></div>
-        <div id="statusText" class="status-text">Upload template dan file SO untuk memulai.</div>
-        <div class="action-row">
-          <button id="processBtn" class="btn primary">⚙ Proses Rekonsiliasi</button>
-          <button id="clearBtn" class="btn secondary">Bersihkan</button>
-        </div>
-      </article>
-
-      <article class="result-card">
-        <div class="card-head">
-          <div>
-            <div class="eyebrow">04 · HASIL</div>
-            <h2>Hasil Rekonsiliasi</h2>
+          <div class="card">
+            <div class="card-head"><h3>Masalah teratas</h3><a href="#issues" class="link">Lihat semua</a></div>
+            <ul class="toplist" id="topIssues"></ul>
           </div>
-          <span id="resultState" class="status-pill neutral">Belum diproses</span>
         </div>
-
-        <div id="summaryGrid" class="summary-grid">
-          <div><span>Total baris SO</span><strong id="totalSo">0</strong></div>
-          <div><span>SKU cocok</span><strong id="matched">0</strong></div>
-          <div><span>Tidak ditemukan</span><strong id="notFound">0</strong></div>
-          <div><span>Qty dimasukkan</span><strong id="qtyWritten">0</strong></div>
+        <div class="card">
+          <div class="card-head"><h3>Ringkasan per sheet / brand</h3></div>
+          <div class="table-wrap"><table class="table" id="brandTable"></table></div>
         </div>
-
-        <div class="result-table-wrap">
-          <table id="resultTable" class="result-table">
-            <thead><tr><th>Sheet</th><th>Kode Item</th><th>Nama Produk</th><th>Odoo</th><th>SAP</th><th>Qty SO</th><th>Status</th></tr></thead>
-            <tbody id="resultBody"><tr><td colspan="7" class="empty-result">Belum ada hasil</td></tr></tbody>
-          </table>
-        </div>
-        <div class="action-row">
-          <button id="downloadBtn" class="btn primary" disabled>⬇ Download Hasil</button>
-          <button id="downloadMissingBtn" class="btn secondary" disabled>SKU Tidak Ditemukan</button>
-        </div>
-      </article>
-
-
-    </section>
-
-    <section id="section-overstock" class="section hidden">
-      <div class="hero compact">
-        <div><div class="eyebrow">OVERSTOCK ANALYSIS</div><h1>Analisa Overstok</h1><p>Input nominal stok per brand lalu bandingkan dengan target sekarang.</p></div>
       </div>
-      <article class="form-card">
-        <div class="form-grid">
-          <label>Brand<input id="ovBrand" type="text" placeholder="Contoh: Wardah"></label>
-          <label>Stok Bulan 1<input id="ovMonth1" type="number" min="0" step="any" placeholder="0"></label>
-          <label>Stok Bulan 2<input id="ovMonth2" type="number" min="0" step="any" placeholder="0"></label>
-          <label>Faktor<input id="ovFactor" type="number" min="1.5" max="2" step="0.1" value="1.5"></label>
-          <label>Target Sekarang<input id="ovTarget" type="number" min="0" step="any" placeholder="0"></label>
+    </section>
+
+    <!-- ---------------------------- UPLOAD ---------------------------- -->
+    <section class="page" id="page-upload" hidden>
+      <div class="grid-2 upload-grid">
+        <div class="card">
+          <div class="card-head"><h3>1. Template Komper</h3><span class="muted">.xlsx / .xlsm · 1 file</span></div>
+          <label class="drop" id="dropTemplate" tabindex="0">
+            <input type="file" id="inputTemplate" accept=".xlsx,.xlsm,.xls" hidden>
+            <svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h6"/></svg>
+            <strong>Pilih atau tarik file template</strong>
+            <span>Berisi KODE ITEM, NAMA PRODUK, PRICELIST MT, HASIL SO, NOMINAL SO, KANTOR, SELISIH — semua sheet brand dibaca otomatis</span>
+          </label>
+          <div class="file-list" id="listTemplate"></div>
         </div>
-        <button id="calcOverstock" class="btn primary">Hitung Overstok</button>
-        <div id="ovResult" class="overstock-result">Belum dihitung.</div>
-      </article>
+        <div class="card">
+          <div class="card-head"><h3>2. File Hasil Stock Opname</h3><span class="muted">.xlsx / .xls / .csv · bisa banyak</span></div>
+          <label class="drop" id="dropSo" tabindex="0">
+            <input type="file" id="inputSo" accept=".xlsx,.xlsm,.xls,.csv" multiple hidden>
+            <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 4v16"/></svg>
+            <strong>Pilih atau tarik file hasil SO</strong>
+            <span>Header dideteksi otomatis: productOdooCode, productSapCode, productName, <b>qtyFix</b></span>
+          </label>
+          <div class="file-list" id="listSo"></div>
+        </div>
+      </div>
+      <div class="action-bar">
+        <div class="muted" id="uploadHint">Unggah template dan minimal satu file SO.</div>
+        <a class="btn btn-primary" href="#process" id="toProcess" aria-disabled="true">Lanjut ke Proses Komper</a>
+      </div>
     </section>
 
-    <section id="section-history" class="section hidden">
-      <div class="hero compact"><div><div class="eyebrow">HISTORY</div><h1>Riwayat Proses</h1><p>Riwayat ringkas tersimpan di perangkat ini.</p></div></div>
-      <article class="table-card"><div id="historyList" class="history-list"></div></article>
+    <!-- ---------------------------- PROCESS ---------------------------- -->
+    <section class="page" id="page-process" hidden>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>File yang akan diproses</h3><a class="link" href="#upload">Ubah</a></div>
+          <dl class="kv" id="procFiles"></dl>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Konfigurasi aktif</h3><a class="link" href="#settings">Ubah</a></div>
+          <dl class="kv" id="procSettings"></dl>
+        </div>
+      </div>
+      <div class="card process-card">
+        <div class="process-head">
+          <div>
+            <h3>Proses Komper</h3>
+            <p class="muted">Urutan: kode Odoo → kode SAP → verifikasi nama (hanya saran). Qty diambil dari kolom <b id="procQtyCol">qtyFix</b>.</p>
+          </div>
+          <div class="process-buttons">
+            <button class="btn btn-danger-ghost" id="btnCancel" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Batalkan</span></button>
+            <button class="btn btn-primary btn-lg" id="btnProcess" disabled><svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></svg><span>Proses Komper</span></button>
+          </div>
+        </div>
+        <div class="progress" id="progress" hidden>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-meta"><span id="progressMsg">Menyiapkan…</span><span id="progressPct">0%</span></div>
+        </div>
+        <div class="result-box" id="procResult" hidden></div>
+        <ol class="log" id="procLog"></ol>
+      </div>
     </section>
 
+    <!-- ---------------------------- RESULTS ---------------------------- -->
+    <section class="page" id="page-results" hidden>
+      <div class="empty small" id="resEmpty"><p>Belum ada hasil. Jalankan <a href="#process">Proses Komper</a> terlebih dahulu.</p></div>
+      <div id="resContent" hidden>
+        <div class="toolbar">
+          <div class="chips" id="filterChips" role="tablist" aria-label="Filter status"></div>
+          <div class="toolbar-right">
+            <select id="sheetFilter" aria-label="Filter sheet"></select>
+            <input type="search" id="searchBox" placeholder="Cari kode / nama…" aria-label="Cari kode atau nama">
+          </div>
+        </div>
+        <div class="card flush">
+          <div class="table-wrap tall"><table class="table results" id="resultTable"></table></div>
+          <div class="pager" id="pager"></div>
+        </div>
+        <div class="action-bar">
+          <div class="muted">Klik baris untuk melihat audit lengkap (asal angka). Hanya kolom HASIL SO &amp; NOMINAL SO yang ditulis ke template.</div>
+          <button class="btn btn-primary" id="btnDownload"><svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Unduh Excel hasil komper</span></button>
+        </div>
+      </div>
+    </section>
 
+    <!-- ---------------------------- ISSUES ---------------------------- -->
+    <section class="page" id="page-issues" hidden>
+      <div class="empty small" id="issEmpty"><p>Belum ada hasil analisa. Jalankan <a href="#process">Proses Komper</a> terlebih dahulu.</p></div>
+      <div id="issContent" hidden>
+        <div class="issue-grid" id="issueGrid"></div>
+        <div class="card" id="issueDetail" hidden>
+          <div class="card-head"><h3 id="issueDetailTitle"></h3><button class="link" id="issueClose">Tutup</button></div>
+          <p class="muted" id="issueDetailCause"></p>
+          <div class="table-wrap tall"><table class="table" id="issueTable"></table></div>
+          <div class="pager" id="issuePager"></div>
+        </div>
+        <div class="card" id="exportWarnCard" hidden>
+          <div class="card-head"><h3>Peringatan export terakhir</h3></div>
+          <ul class="warn-list" id="exportWarnList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- HISTORY ---------------------------- -->
+    <section class="page" id="page-history" hidden>
+      <div class="card flush">
+        <div class="card-head pad"><h3>Riwayat proses di perangkat ini</h3><button class="btn btn-ghost btn-sm" id="btnClearHistory">Hapus semua</button></div>
+        <div class="table-wrap"><table class="table" id="historyTable"></table></div>
+        <div class="empty small" id="historyEmpty" hidden><p>Belum ada riwayat.</p></div>
+      </div>
+      <p class="muted note">Riwayat disimpan di IndexedDB browser ini saja. Menghapus data situs/browser akan menghapus riwayat.</p>
+    </section>
+
+    <!-- ---------------------------- SETTINGS ---------------------------- -->
+    <section class="page" id="page-settings" hidden>
+      <form class="card settings" id="settingsForm" autocomplete="off">
+        <fieldset>
+          <legend>Sumber data</legend>
+          <label class="field">
+            <span>Kolom kuantitas hasil SO</span>
+            <select name="qtyColumn" id="qtyColumnSelect">
+              <option value="qtyFix">qtyFix (default — wajib)</option>
+              <option value="qtyOnHand">qtyOnHand</option>
+              <option value="qtyAvailable">qtyAvailable</option>
+              <option value="qtyAbsoluteDifference">qtyAbsoluteDifference</option>
+              <option value="__custom">Nama kolom lain…</option>
+            </select>
+            <input type="text" name="qtyCustom" id="qtyCustom" placeholder="Nama header kolom" hidden>
+            <small class="warn-text" id="qtyWarn" hidden>Perhatian: spesifikasi Stock Opname menetapkan qtyFix sebagai satu-satunya sumber kuantitas. Ubah hanya jika memang disengaja.</small>
+          </label>
+          <label class="check"><input type="checkbox" name="sapStripLeadingZeros"><span>Kode SAP: abaikan nol di depan saat membandingkan (format ALPHA SAP, mis. 000000004000103297 = 4000103297). Kode tetap utuh, tidak dipotong.</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Aturan pencocokan</legend>
+          <label class="field"><span>Kode duplikat di file SO</span>
+            <select name="duplicateMode">
+              <option value="flag">Tandai duplikat &amp; kosongkan HASIL SO (default)</option>
+              <option value="sum">Jumlahkan qtyFix (untuk SO multi-lokasi/rak)</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="fillOnNameMismatch"><span>Jika kode cocok tetapi nama menunjukkan varian/ukuran berbeda, tetap isi HASIL SO (status tetap kuning untuk diperiksa)</span></label>
+          <label class="field"><span>SKU template yang tidak ada di file SO</span>
+            <select name="unmatchedFill">
+              <option value="blank">Biarkan HASIL SO kosong (default)</option>
+              <option value="zero">Isi 0</option>
+            </select>
+          </label>
+          <label class="field"><span>Ambang kemiripan nama untuk saran (0.4 – 0.95)</span>
+            <input type="number" name="nameThreshold" min="0.4" max="0.95" step="0.05">
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Export Excel</legend>
+          <label class="field"><span>Penulisan NOMINAL SO</span>
+            <select name="nominalMode">
+              <option value="auto">Otomatis: pertahankan rumus yang sudah ada, selain itu tulis nilai (default)</option>
+              <option value="value">Selalu tulis nilai angka</option>
+              <option value="formula">Selalu tulis rumus =HASIL SO × PRICELIST MT</option>
+            </select>
+          </label>
+          <label class="field"><span>Jika sel HASIL SO di template berisi rumus (mis. VLOOKUP lama)</span>
+            <select name="hasilFormulaPolicy">
+              <option value="replace">Ganti dengan nilai hasil komper (dilaporkan sebagai peringatan)</option>
+              <option value="skip">Jangan timpa — lewati sel tersebut</option>
+            </select>
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Aplikasi</legend>
+          <label class="check"><input type="checkbox" name="useSheetJsCdn"><span>Muat library SheetJS dari CDN resmi bila vendor/xlsx.full.min.js tidak ada (hanya mengunduh library; file Anda tidak dikirim). Diperlukan untuk file .xls lama.</span></label>
+          <label class="check"><input type="checkbox" name="saveOutputs"><span>Simpan file hasil di Riwayat (IndexedDB) agar bisa diunduh ulang</span></label>
+        </fieldset>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="btnResetSettings">Kembalikan default</button>
+          <button type="submit" class="btn btn-primary">Simpan pengaturan</button>
+        </div>
+      </form>
+    </section>
   </main>
+</div>
 
-  <div id="toast" class="toast"></div>
-  <script src="app.js"></script>
+<!-- detail audit -->
+<dialog class="modal" id="detailModal">
+  <div class="modal-head"><h3 id="detailTitle">Detail audit</h3><button class="icon-btn" data-close aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="modal-body" id="detailBody"></div>
+</dialog>
+<!-- konfirmasi -->
+<dialog class="modal small" id="confirmModal">
+  <div class="modal-head"><h3 id="confirmTitle">Konfirmasi</h3></div>
+  <div class="modal-body"><p id="confirmText"></p></div>
+  <div class="modal-foot"><button class="btn btn-ghost" id="confirmNo">Batal</button><button class="btn btn-primary" id="confirmYes">Lanjutkan</button></div>
+</dialog>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- Mesin (urutan penting). Pemrosesan berat berjalan di worker.js bila tersedia. -->
+<script src="vendor/jszip.min.js"></script>
+<script src="normalization.js"></script>
+<script src="excel-engine.js"></script>
+<script src="matching-engine.js"></script>
+<script src="analysis-engine.js"></script>
+<script src="export-engine.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
